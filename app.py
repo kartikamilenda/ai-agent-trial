@@ -1,5 +1,6 @@
 
 import streamlit as st
+from streamlit_agent2_panel import render_agent2_decision_panel
 
 from database import init_database
 from coordinator import Coordinator
@@ -9,6 +10,7 @@ from tools.task_tools import (
     task_summary
 )
 
+render_agent2_decision_panel()
 
 # =========================================================
 # 1. Application Configuration
