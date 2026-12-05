@@ -1,63 +1,32 @@
-# Meeting Action AI Agent
+# Agent 2 Upgrade — Qwen3 Intent Classification + Action Planning
 
-A local, sequential **two-agent** meeting-to-task prototype based on the supplied use-case design. Agent 1 extracts action items from Indonesian or English meeting notes using Qwen3 1.7B. Pydantic validates structured JSON. A Python coordinator asks for missing PIC/deadline and requires **explicit human approval** before creating SQLite tasks. Agent 2 uses Ollama tool calling to list, update, summarize and check overdue tasks.
+This package is an **additive patch**, not a replacement of the user's existing files.
 
-## Requirements
-- Python 3.10+
-- Ollama installed and running locally
-- Qwen3 1.7B pulled locally
+## New files
+- `agents/task_decision.py` — Pydantic decision schema, Qwen3 classification and planning WITHOUT the `tools=` argument.
+- `agents/task_dispatcher.py` — validated deterministic routing to existing `tools/task_tools.py`.
+- `streamlit_agent2_panel.py` — UI snippet displaying the plan before execution.
+- `tests/test_agent2_decision.py` — nine pure-Python tests (no Ollama required).
 
-## Install
+## Integration
+1. Back up/commit the current project.
+2. Copy `agents/task_decision.py` and `agents/task_dispatcher.py` into the original project's `agents/` folder (keep existing files).
+3. Copy `streamlit_agent2_panel.py` to the original project root.
+4. In `app.py`, import `from streamlit_agent2_panel import render_agent2_decision_panel`, then call `render_agent2_decision_panel()` inside the existing Manage Tasks tab.
+5. **Disable the old Agent 2 input handler** for that tab, to avoid executing the same request twice. Do not remove other tabs or Coordinator/approval logic.
+6. Copy `tests/test_agent2_decision.py` to project `tests/` folder and run `python -m unittest discover -s tests -p 'test*.py' -v` (Windows double quotes recommended).
+7. Run `python -m streamlit run app.py` with Ollama serving `qwen3:1.7b`.
 
-```bash
-ollama pull qwen3:1.7b
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-```
+## Required compatibility checks
+- In existing `task_tools.py`: `list_tasks(status=...)`, `update_task_status(task_id=..., status=...)`, `check_overdue()`, `task_summary()`.
+- `qwen3:1.7b` in local Ollama, Python `ollama` SDK, Pydantic v2.
+- Existing `app.py` Streamlit tab layout is unknown; locate the actual Manage Tasks tab rather than blindly pasting snippet at top level.
 
-Ensure Ollama is running (`ollama serve` if it is not already running).
-
-## Run
-
-**Web interface:** `streamlit run app.py`
-
-**Command line:** `python main.py`
-
-**Offline unit tests (no Ollama call):** `python -m unittest discover -s tests -v`
-
-## Example
-
-Input: `Andi menyelesaikan API login tanggal 6 November, Sinta membuat desain dashboard tanggal 9 November, dan dokumentasi API perlu diperbaiki.`
-
-Expected: three candidate tasks, with missing information flagged. The user corrects ambiguous dates and supplies PIC/deadline as needed. After approval, only complete tasks are saved. Ask Agent 2 to show tasks, update statuses, or find overdue work.
-
-## Architecture
-
-```text
-Meeting notes -> Coordinator -> Agent 1 (Ollama Qwen3) -> Pydantic validation
-                      -> Human review / clarification -> Approved complete items
-                      -> Task tools -> SQLite
-Task command -> Agent 2 (Ollama Qwen3 tool calling) -> allowlisted tools -> SQLite
-```
-
-## Files
-- `agents/meeting_agent.py`: structured extraction
-- `agents/task_agent.py`: tool-calling agent
-- `coordinator.py`: state, clarification, human approval
-- `models.py`: Pydantic schemas
-- `tools/task_tools.py`: CRUD/status, overdue, summary
-- `tools/context_tools.py`: context excerpt helper
-- `database.py`: SQLite schema and migration
-- `app.py`: Streamlit UI
-- `main.py`: CLI
-- `tests/`: deterministic unit tests
-
-## Limitations
-- Requires a locally running Ollama service and model. The model's actual extraction accuracy depends on the meeting language, ambiguity and model performance.
-- Agent 1's small local model may miss tasks or produce invalid JSON. Review its results before approval.
-- Date ambiguity is intentionally not resolved by guessing; correct dates in the review UI.
-- Pending clarification is kept in the current Streamlit session or CLI process, not persisted across restarts.
-- Single-user local prototype; no authentication, external calendar, email or cloud integrations.
-- Avoid processing sensitive meeting notes without appropriate local device safeguards.
+## Important behavior
+- A request is **classified first**, shown in the UI, and only then executed on a second explicit button click.
+- `UPDATE_STATUS` is constrained to positive ID and three allowed statuses.
+- If the input changes, a previously classified plan cannot be executed.
+- A multi-step execution stops after the first Python exception; it is **not atomic** (earlier successful actions are not rolled back).
+- The model is not permitted to invent assignee filtering, creation, or deletion operations.
+- This patch does not implement authentication/authorization. Treat as a local academic prototype.
+- The `tests` folder checks validation/dispatch only. LLM classification requires separate empirical evaluation.
